@@ -1,77 +1,77 @@
 # Driver Drowsiness Detection
 
-อุปกรณ์ติดในรถที่เฝ้าดวงตาของคนขับ เตือนเมื่อมีอาการง่วง และเก็บประวัติให้คนขับย้อนดูทีหลัง
+An in-car device that watches the driver's eyes, alerts when the driver shows signs of drowsiness, and keeps a history the driver can look back on later.
 
-## ผู้เกี่ยวข้องและอุปกรณ์
+## People and devices
 
 **Device**:
-อุปกรณ์ 1 ชุด ประกอบด้วย PCB และโมดูล ESP32-S3-CAM ติดตั้งอยู่ในรถ 1 คัน
-_Avoid_: บอร์ด (ถ้าหมายถึงทั้งชุด), ตัวเครื่อง
+One unit, made of the PCB and the ESP32-S3-CAM module, installed in one car
+_Avoid_: board (when you mean the whole unit), machine
 
 **Driver**:
-คนขับที่ Device เฝ้าดู และเป็นคนเดียวกับที่เปิดดูประวัติของตัวเอง โดย 1 Device มี 1 Driver
-_Avoid_: ผู้ใช้, user (ใช้ได้เฉพาะตอนพูดถึงหน้าเว็บ)
+The person the Device watches, who is also the person viewing their own history. One Device has one Driver
+_Avoid_: user (only acceptable when talking about the web pages)
 
-## การเฝ้าดู
+## Monitoring
 
 **Eye Region**:
-กรอบสี่เหลี่ยมรอบตาข้างหนึ่งในภาพจากกล้อง ซึ่งเป็นส่วนที่ถูกตัดออกมาส่งให้โมเดลตัดสิน Eye State
-_Avoid_: ROI, กรอบ crop
+The square around one eye in the camera image. This part is cropped out and sent to the model to decide the Eye State
+_Avoid_: ROI, crop box
 
 **Eye State**:
-ผลตัดสินต่อเฟรมว่าตาใน Eye Region เปิด ปิด ไม่แน่ใจ หรือมองไม่เห็น
-_Avoid_: สถานะตา (ถ้าหมายถึง Drowsiness Level)
+The per-frame decision on whether the eye in the Eye Region is open, closed, uncertain or not visible
+_Avoid_: eye status (when you mean Drowsiness Level)
 
 **PERCLOS**:
-สัดส่วนเวลาที่ตาปิดในหน้าต่างเวลาย้อนหลังที่กำหนด (ค่าเริ่มต้น 60 วินาที)
-_Avoid_: P80, อัตราการปิดตา
+The share of time the eyes are closed within a set look-back window (60 seconds by default)
+_Avoid_: P80, eye closure rate
 
 **Drowsiness Level**:
-ระดับความง่วง ณ ขณะหนึ่ง มี 4 ระดับ: 0 ปกติ, 1 เริ่มล้า, 2 ง่วง, 3 Microsleep
-_Avoid_: ระดับเตือน, alert level, stage
+How drowsy the driver is at one moment, in 4 levels: 0 normal, 1 getting tired, 2 drowsy, 3 Microsleep
+_Avoid_: warning level, alert level, stage
 
 **Microsleep**:
-ตาปิดต่อเนื่องนานถึงเกณฑ์ (ค่าเริ่มต้น 3 วินาที) และเป็น Drowsiness Level 3
-_Avoid_: หลับ, sleep
+Eyes continuously closed for as long as the threshold (3 seconds by default). This is Drowsiness Level 3
+_Avoid_: asleep, sleep
 
 **Distraction**:
-ช่วงที่มองไม่เห็นตาใน Eye Region ต่อเนื่องนานถึงเกณฑ์ เช่น หันหน้าออกหรือก้มดูมือถือ นับแยกจากความง่วง
-_Avoid_: No Face, NO_FACE, ไม่เจอหน้า
+A period in which no eye is visible in the Eye Region for as long as the threshold, such as when turning away or looking down at a phone. Counted separately from drowsiness
+_Avoid_: No Face, NO_FACE, face not found
 
 **Unmonitored**:
-ช่วงที่เห็นหน้า Driver แต่ตัดสิน Eye State ไม่ได้ต่อเนื่องนานถึงเกณฑ์ เช่น ใส่แว่นดำ หรือภาพมืด/สว่างเกินไป ระหว่างนั้นไม่มี Alert เรื่องความง่วง
-_Avoid_: ตรวจไม่ได้ (ใช้ได้เฉพาะเป็นข้อความบนจอ), error, Distraction
+A period in which the Driver's face is visible but the Eye State cannot be decided for as long as the threshold, such as when wearing sunglasses or when the image is too dark or too bright. No drowsiness Alert is raised during this time
+_Avoid_: cannot detect (only acceptable as an on-screen message), error, Distraction
 
-## การเตือนและประวัติ
+## Alerts and history
 
 **Alert**:
-การเตือนที่ Device ส่งออกไปยัง Driver ผ่าน buzzer, LED หรือ OLED ขณะกำลังขับ
-_Avoid_: แจ้งเตือน (ถ้าหมายถึงข้อความที่ส่งเข้ามือถือ)
+A warning the Device gives the Driver through the buzzer, LED or OLED while driving
+_Avoid_: notification (when you mean a message sent to a phone)
 
 **Trip**:
-ช่วงเวลาตั้งแต่ Device ได้รับไฟจนถึงไฟถูกตัด เป็นหน่วยของประวัติ
-_Avoid_: session, การขับ, รอบ
+The time from when the Device receives power until the power is cut. This is the unit of history
+_Avoid_: session, drive, round
 
 **Sample**:
-ค่าสรุปประจำ 1 วินาทีภายใน Trip (Eye State, PERCLOS, Drowsiness Level, ความสว่าง, สถานะ IR)
+The summary values for each 1 second within a Trip (Eye State, PERCLOS, Drowsiness Level, brightness, IR status)
 _Avoid_: log line, record
 
 **Event**:
-สิ่งที่เกิดขึ้น ณ จุดเวลาหนึ่งใน Trip เช่น Drowsiness Level เปลี่ยน, เกิด Microsleep หรือเกิด Distraction
-_Avoid_: incident, เหตุการณ์ (ถ้าหมายถึง Sample)
+Something that happens at one point in time in a Trip, such as a change of Drowsiness Level, a Microsleep or a Distraction
+_Avoid_: incident, occurrence (when you mean Sample)
 
 **Trip Summary**:
-ตัวเลขสรุปของ Trip หนึ่ง เช่น เวลาขับ, สัดส่วนเวลาที่ง่วง, จำนวน Microsleep และตาปิดนานที่สุด
-_Avoid_: report, รายงานทริป
+The summary numbers of one Trip, such as driving time, share of time drowsy, number of Microsleeps and longest eye closure
+_Avoid_: report, trip report
 
 **Sync**:
-การส่ง Sample, Event และ Trip Summary ที่ยังไม่เคยส่ง จาก Device ขึ้น cloud เมื่อ Device ต่อเน็ตได้
+Sending the Samples, Events and Trip Summaries that have not been sent yet from the Device to the cloud, when the Device can reach the internet
 _Avoid_: upload, backup
 
 **Device Dashboard**:
-หน้าเว็บที่ Device เสิร์ฟเอง ใช้ดูสถานะสด ตั้งค่า และดู Trip ที่ยังไม่ได้ Sync
-_Avoid_: local web, หน้าเว็บบนบอร์ด
+The web page served by the Device itself, used to view live status, change settings and view Trips that have not been Synced
+_Avoid_: local web, on-board web page
 
 **Cloud Dashboard**:
-หน้าเว็บบน cloud ที่ Driver ใช้ดูประวัติทุก Trip และแนวโน้มข้าม Trip
-_Avoid_: web app, หน้าประวัติ
+The web page in the cloud where the Driver views the history of every Trip and trends across Trips
+_Avoid_: web app, history page

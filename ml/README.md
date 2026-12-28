@@ -1,28 +1,28 @@
 # ML
 
-ML ทำงาน 2 ขั้น
+The ML runs in 2 steps
 
-1. **หาหน้าและตำแหน่งตา** ใช้ `HumanFaceDetect` ของ ESP-DL (MSR+MNP) ได้จุดตาซ้าย/ขวามาด้วย ไม่ต้องใช้ ESP-IDF เพราะ Arduino core 3.3.12 มี `esp-dl` 3.3.11 มาให้แล้ว ทดลองบนบอร์ดผ่านแล้ว 16–17 ต.ค. (ดู `docs/firmware-plan.html` ข้อ 4)
-2. **ตัดสินตาเปิด/ปิด** ตัด Eye Region รอบจุดตา → grayscale → ย่อ/ขยายเป็น N×N → CNN เล็ก INT8 ที่ train เองด้วย Keras → TFLite Micro (`esp-tflite-micro` 1.4.0 มากับ core) → P(ตาปิด)
+1. **Find the face and eye positions** with ESP-DL's `HumanFaceDetect` (MSR+MNP), which also returns the left/right eye points. ESP-IDF is not needed, because Arduino core 3.3.12 already ships `esp-dl` 3.3.11. Tested successfully on the board on 16–17 Oct (see `docs/firmware-plan.html`, item 4)
+2. **Decide eye open/closed**: crop the Eye Region around the eye point → grayscale → resize to N×N → a small INT8 CNN we trained ourselves in Keras → TFLite Micro (`esp-tflite-micro` 1.4.0, included with the core) → P(eye closed)
 
-## ไฟล์
+## Files
 
-| ไฟล์ | หน้าที่ |
+| File | Purpose |
 |---|---|
-| `train.ipynb` | pipeline ทั้งหมด: ดาวน์โหลด MRL → แบ่งตาม subject → preprocess → train 32/48/64 → INT8 → `model_data.h` + `golden_data.h` |
-| `preprocess.py` | preprocess ฝั่ง PC (integer ล้วน) ใช้ทั้งตอน train และตอนสร้าง golden test |
-| `eye_preprocess.h` | preprocess ฝั่ง ESP32 ตัวเดียวกัน (C, header-only) — คัดลอกไปใส่ใน sketch |
-| `test_preprocess.py` | compile `eye_preprocess.h` ด้วย gcc แล้วเทียบกับ `preprocess.py` ว่าได้ byte เดียวกัน |
-| `golden_test/golden_test.ino` | สเก็ตช์รัน golden test บนบอร์ด (คัดลอก `eye_preprocess.h`, `model_data.h`, `golden_data.h` มาไว้ข้างกันก่อน) · compile ผ่านกับ core 3.3.12 แล้ว ยังไม่ได้แฟลช |
-| `requirements.txt` | เวอร์ชันแพ็กเกจที่ใช้รันในเครื่อง |
+| `train.ipynb` | The whole pipeline: download MRL → split by subject → preprocess → train 32/48/64 → INT8 → `model_data.h` + `golden_data.h` |
+| `preprocess.py` | PC-side preprocessing (integers only), used both for training and for building the golden test |
+| `eye_preprocess.h` | The same preprocessing for the ESP32 (C, header-only) — copy it into the sketch |
+| `test_preprocess.py` | Compiles `eye_preprocess.h` with gcc and checks that it gives the same bytes as `preprocess.py` |
+| `golden_test/golden_test.ino` | Sketch that runs the golden test on the board (first copy `eye_preprocess.h`, `model_data.h` and `golden_data.h` next to it) · compiles with core 3.3.12, not flashed yet |
+| `requirements.txt` | Package versions used for local runs |
 
-ผลอยู่ที่ `output/` (ไม่ commit): `train_executed.ipynb` (notebook พร้อม output ของรอบล่าสุด), `size_N/model_int8.tflite`, `size_N/model_data.h`, `size_N/golden_data.h`, `size_N/model_float.keras`, `size_comparison.csv`, `test_by_group.csv`, `results.json`, `subject_split.csv`, รูป `samples.png` / `augment.png` / `curves.png`
+Results are in `output/` (not committed): `train_executed.ipynb` (notebook with the output of the latest run), `size_N/model_int8.tflite`, `size_N/model_data.h`, `size_N/golden_data.h`, `size_N/model_float.keras`, `size_comparison.csv`, `test_by_group.csv`, `results.json`, `subject_split.csv`, and the images `samples.png` / `augment.png` / `curves.png`
 
-## วิธีรัน
+## How to run
 
-**Colab:** อัปโหลด `train.ipynb` → Runtime → Run all · cell แรก clone repo branch `REPO_BRANCH` (ตั้งไว้ `firmware`) เพื่อเอา `preprocess.py` ถ้า branch นั้นยังไม่มีไฟล์นี้ ให้อัปโหลด `preprocess.py` ขึ้น Colab เองก่อน · dataset ดาวน์โหลดให้อัตโนมัติ
+**Colab:** upload `train.ipynb` → Runtime → Run all · the first cell clones the repo branch `REPO_BRANCH` (set to `firmware`) to get `preprocess.py`. If that branch does not have the file yet, upload `preprocess.py` to Colab yourself first · the dataset downloads automatically
 
-**ในเครื่อง (Windows, Python 3.12):**
+**Local (Windows, Python 3.12):**
 
 ```bash
 cd ml
@@ -33,130 +33,130 @@ uv pip install --python .venv/Scripts/python.exe -r requirements.txt
 .venv/Scripts/python.exe -m nbconvert --to notebook --execute --inplace train.ipynb --ExecutePreprocessor.kernel_name=ddd-ml --ExecutePreprocessor.timeout=-1
 ```
 
-ตั้ง `EYE_QUICK=1` ก่อนรันเพื่อลองแบบเร็ว (1 epoch, ชุดละ 3,000 ภาพ) · TensorFlow บน Windows ไม่ใช้ GPU (ตั้งแต่ 2.11) จึง train ด้วย CPU
+Set `EYE_QUICK=1` before running for a quick trial (1 epoch, 3,000 images per set) · TensorFlow on Windows does not use the GPU (since 2.11), so training runs on the CPU
 
 ## Dataset
 
-| Dataset | ใช้ทำอะไร |
+| Dataset | Use |
 |---|---|
-| [MRL Eye Dataset](https://mrl.cs.vsb.cz/eyedataset.html) | **ตัวหลัก** ภาพตา IR grayscale 84,898 ภาพ จาก 37 คน ถ่ายในบริบทขับรถ · ไฟล์ `https://mrl.cs.vsb.cz/data/eyedataset/mrlEyes_2018_01.zip` (341,866,898 bytes, ตรวจ 17 ต.ค. 2026) · ภาพจัตุรัส 50–270 px ส่วนใหญ่ 60–130 px · ปิด 41,946 / เปิด 42,952 |
-| [CEW](https://parnec.nuaa.edu.cn/_upload/tpl/02/db/731/template731/pages/xtan/ClosedEyeDatabases.html) | ตัวเสริม ภาพตากลางวัน 24×24 (ยังไม่ได้ใช้) |
-| ภาพจากกล้องเราเอง | **ต้องมี** สำหรับ fine-tune ราว 300–500 ภาพต่อ class ทั้งกลางวัน กลางคืน ใส่/ไม่ใส่แว่น |
+| [MRL Eye Dataset](https://mrl.cs.vsb.cz/eyedataset.html) | **Main set.** 84,898 grayscale IR eye images from 37 people, taken in a driving context · file `https://mrl.cs.vsb.cz/data/eyedataset/mrlEyes_2018_01.zip` (341,866,898 bytes, checked 17 Oct 2026) · square images of 50–270 px, mostly 60–130 px · closed 41,946 / open 42,952 |
+| [CEW](https://parnec.nuaa.edu.cn/_upload/tpl/02/db/731/template731/pages/xtan/ClosedEyeDatabases.html) | Extra set, 24×24 daytime eye images (not used yet) |
+| Images from our own camera | **Required** for fine-tuning, about 300–500 images per class, covering day, night, with and without glasses |
 
-ชื่อไฟล์ MRL: `subject_image_gender_glasses_eyestate_reflections_lighting_sensor` โดย `eyestate` 0 = ปิด, 1 = เปิด · โมเดลใช้ target `closed = 1 − eyestate`
+MRL file names: `subject_image_gender_glasses_eyestate_reflections_lighting_sensor`, where `eyestate` 0 = closed, 1 = open · the model's target is `closed = 1 − eyestate`
 
-- **แบ่ง train/val/test ตาม subject ID** ไม่ใช่สุ่มรายภาพ (seed 42, test ≥15% ของภาพ, val ≥15%) รายชื่ออยู่ใน `output/subject_split.csv`
-- ถ้าใช้ MRL ในรายงาน ให้อ้างอิง R. Fusek, *"Pupil localization using geodesic distance"*, ISVC 2018
+- **Train/val/test are split by subject ID**, not by random image (seed 42, test ≥15% of images, val ≥15%). The list is in `output/subject_split.csv`
+- If MRL is used in a report, cite R. Fusek, *"Pupil localization using geodesic distance"*, ISVC 2018
 
-## Preprocess — ต้องเหมือนกันทุกขั้นระหว่าง PC กับบอร์ด
+## Preprocessing — every step must match between the PC and the board
 
-ทุกขั้นเป็นเลขจำนวนเต็ม `preprocess.py` กับ `eye_preprocess.h` ให้ผลตรงกันทุก byte (`test_preprocess.py`: 300 crop สุ่มขนาด 8–199 px → 32/48/64 ผ่านหมด)
+Every step uses integers. `preprocess.py` and `eye_preprocess.h` give the same result byte for byte (`test_preprocess.py`: 300 random crops of 8–199 px → 32/48/64, all pass)
 
-| ขั้น | สูตร | บอร์ด (`eye_preprocess.h`) | PC (`preprocess.py`) |
+| Step | Formula | Board (`eye_preprocess.h`) | PC (`preprocess.py`) |
 |---|---|---|---|
-| 1. grayscale | ขยาย RGB565 เป็น 8 บิต (`r8 = r5<<3 \| r5>>2`, `g8 = g6<<2 \| g6>>4`, `b8` แบบเดียวกับ r) แล้ว `gray = (77·r8 + 150·g8 + 29·b8 + 128) >> 8` | `eye_rgb565_to_gray(px)` | `rgb565_to_gray` |
-| 2. resize | bilinear จุดกึ่งกลางพิกเซล ทศนิยม 8 บิต: `s = ((2d+1)·src·256) / (2·dst) − 128` clamp `[0, (src−1)·256]` · `i0 = s>>8`, `f = s&255`, `i1 = min(i0+1, src−1)` · ผลรวมถ่วง 4 จุด `+32768 >> 16` | `eye_resize_bilinear(src, w, h, stride, dst, N, N)` | `resize_bilinear` |
-| 3. normalize | `int8 = gray − 128` (= quantize ของ `gray/255` ที่ scale 1/255, zero_point −128) | `eye_to_int8` | `to_int8` |
+| 1. grayscale | Expand RGB565 to 8 bits (`r8 = r5<<3 \| r5>>2`, `g8 = g6<<2 \| g6>>4`, `b8` same as r), then `gray = (77·r8 + 150·g8 + 29·b8 + 128) >> 8` | `eye_rgb565_to_gray(px)` | `rgb565_to_gray` |
+| 2. resize | Bilinear at pixel centers, 8 fractional bits: `s = ((2d+1)·src·256) / (2·dst) − 128`, clamped to `[0, (src−1)·256]` · `i0 = s>>8`, `f = s&255`, `i1 = min(i0+1, src−1)` · weighted sum of 4 points `+32768 >> 16` | `eye_resize_bilinear(src, w, h, stride, dst, N, N)` | `resize_bilinear` |
+| 3. normalize | `int8 = gray − 128` (= quantizing `gray/255` with scale 1/255, zero_point −128) | `eye_to_int8` | `to_int8` |
 
-- ภาพ MRL เป็น grayscale อยู่แล้ว จึงเริ่มที่ขั้น 2 · บนบอร์ดเริ่มที่ขั้น 1
-- **ลำดับ byte ของ RGB565:** frame buffer ของ esp32-camera เก็บ byte สูงก่อน → `px = (buf[2i] << 8) | buf[2i+1]` · ถ้าสลับผิด golden test ผ่าน แต่ภาพสดจะเพี้ยน ให้ตรวจโดยดู crop ที่บอร์ดส่งออกมา
-- `stride` ของ `eye_resize_bilinear` ใช้อ่าน crop ตรงจากเฟรมใหญ่ได้ โดยไม่ต้องคัดลอก (แปลงเฟรมเป็น gray ก่อน หรือแปลงเฉพาะช่วง crop)
-- ค่า quantization ของ input/output ฝังอยู่ใน `model_data.h` และ notebook assert ไว้ว่าเป็น 1/255, −128 จริง ถ้า train ใหม่แล้ว assert ไม่ผ่าน ห้ามใช้สูตร `gray − 128`
-- output: `P(ตาปิด) = (q + 128) / 256`
+- MRL images are already grayscale, so they start at step 2 · the board starts at step 1
+- **RGB565 byte order:** the esp32-camera frame buffer stores the high byte first → `px = (buf[2i] << 8) | buf[2i+1]` · if this is swapped, the golden test still passes but live images are distorted. Check by looking at the crops the board sends out
+- The `stride` of `eye_resize_bilinear` lets it read a crop straight from the large frame without copying (convert the frame to gray first, or convert only the crop area)
+- The input/output quantization values are embedded in `model_data.h`, and the notebook asserts that they really are 1/255 and −128. If the assert fails after retraining, do not use the `gray − 128` formula
+- output: `P(eye closed) = (q + 128) / 256`
 
-### ขนาด Eye Region
+### Eye Region size
 
-ภาพ MRL ตัดมาให้ตาอยู่กลางภาพ กว้างราว 55–70% ของภาพ มีขอบคิ้วติดมาบางภาพ (ดู `output/samples.png`) ตาคนกว้างประมาณ 0.47 เท่าของระยะระหว่างรูม่านตา จึงตั้งต้นที่ **ด้านของ Eye Region ≈ 0.8 × ระยะระหว่างจุดตาสองข้าง** โดยให้จุดตาอยู่กลางกรอบ ค่านี้เป็นค่าประมาณ ต้องเทียบภาพ crop จริงกับ `samples.png` ก่อนใช้ · ที่ระยะ 40–60 ซม. จุดตาห่างกัน ~30 px บน QVGA ได้ crop ~24 px (golden test จึงใช้ crop 24×24)
+MRL images are cropped with the eye in the center, about 55–70% of the image width, and some include the edge of the eyebrow (see `output/samples.png`). A human eye is about 0.47 times as wide as the distance between the pupils, so the starting point is **Eye Region side ≈ 0.8 × distance between the two eye points**, with the eye point at the center. This is an estimate. Compare real crops with `samples.png` before using it · at 40–60 cm the eye points are ~30 px apart on QVGA, giving a crop of ~24 px (which is why the golden test uses 24×24 crops)
 
-## Golden test (ยังไม่ได้รันบนบอร์ด)
+## Golden test (not run on the board yet)
 
-`output/size_N/golden_data.h` มีภาพ test 16 ภาพ (ปิด 8 เปิด 8) ย่อเป็น crop gray 24×24 พร้อมค่าที่ PC คาดไว้ บนบอร์ดให้ทำทีละภาพ:
+`output/size_N/golden_data.h` holds 16 test images (8 closed, 8 open) scaled to 24×24 gray crops, with the values expected by the PC. On the board, for each image:
 
 1. `eye_resize_bilinear(g_golden_crops[i], 24, 24, 24, tmp, N, N)` → `eye_to_int8(tmp, input->data.int8, N*N)`
-2. FNV-1a 32 บิตของ input tensor ต้องเท่ากับ `g_golden_input_fnv1a[i]` → ถ้าไม่เท่า preprocess ไม่ตรง
-3. `Invoke()` แล้วเทียบ `output->data.int8[0]` กับ `g_golden_expected_q[i]` (คำนวณด้วย kernel reference) → ยอมให้ต่าง **±20 LSB** (≈ ±0.08 ของ P)
+2. The 32-bit FNV-1a of the input tensor must equal `g_golden_input_fnv1a[i]` → if not, the preprocessing does not match
+3. `Invoke()`, then compare `output->data.int8[0]` with `g_golden_expected_q[i]` (computed with the reference kernels) → a difference of **±20 LSB** is allowed (≈ ±0.08 of P)
 
-ทำไมไม่ใช่ ±1: บน PC เอง kernel reference กับ optimized ให้ผลต่างกัน 1–2 LSB ทุก op ก่อนหน้า แต่ LOGISTIC ขยาย 1 LSB ของ logit เป็น 6–9 LSB ช่วง P ≈ 0.5 (วัดแล้ว: base 32px ต่างสูงสุด 6, 48px 9, 64px 7, deep2 7, deep2_half 15) · bug จริงแบบ DrowsyFW ตัวเก่า (P = 1.00 ทุกเฟรม) จะต่างเป็นร้อย LSB จึงถูกจับได้ชัดเจน
+Why not ±1: even on the PC, the reference and optimized kernels differ by 1–2 LSB in every earlier op, and LOGISTIC turns 1 LSB of the logit into 6–9 LSB near P ≈ 0.5 (measured maximum differences: base 32px 6, 48px 9, 64px 7, deep2 7, deep2_half 15) · a real bug like the one in the old DrowsyFW (P = 1.00 on every frame) would differ by hundreds of LSB, so it is caught clearly
 
-ใช้ `golden_test/golden_test.ino` ได้เลย จะพิมพ์ arena ที่ใช้จริง เวลา inference และผลเทียบทีละภาพ
+`golden_test/golden_test.ino` is ready to use. It prints the arena actually used, the inference time and the comparison for each image
 
-## ผล (รันในเครื่อง 17 ต.ค. 2026, CPU, TF 2.21 / Keras 3.15, seed 42)
+## Results (local run, 17 Oct 2026, CPU, TF 2.21 / Keras 3.15, seed 42)
 
-**แบ่งข้อมูล:** train 18 คน 51,456 ภาพ · val 12 คน 13,109 ภาพ · test 7 คน 20,333 ภาพ (24% — คนที่ s0037 มีภาพเยอะ 10,257 ภาพ ทำให้ test เกิน 15%) · test ทั้งหมดมาจากเซนเซอร์ RealSense (`sensor=01`)
+**Data split:** train 18 people, 51,456 images · val 12 people, 13,109 images · test 7 people, 20,333 images (24% — subject s0037 has 10,257 images, which pushes test above 15%) · all test images come from the RealSense sensor (`sensor=01`)
 
-**เทียบขนาดภาพเข้า** — วัดบน test (คนที่ไม่เคยเห็น) threshold 0.5 · โครงข่ายเดียวกันทุกขนาด (23,697 พารามิเตอร์)
+**Comparing input sizes** — measured on test (people never seen), threshold 0.5 · the same network at every size (23,697 parameters)
 
-| ภาพเข้า | float acc | **INT8 acc** | **INT8 recall ตาปิด** | INT8 precision ตาปิด | INT8 AUC | MACs | `.tflite` | activation สูงสุด* | train |
+| Input | float acc | **INT8 acc** | **INT8 closed-eye recall** | INT8 closed-eye precision | INT8 AUC | MACs | `.tflite` | peak activation* | training |
 |---|---|---|---|---|---|---|---|---|---|
-| **32×32** | 94.19% | **94.07%** | **90.94%** | 97.92% | 0.989 | 2.51 M | 30.6 KB | 20 KB | 18 epoch, 2.4 นาที |
-| 48×48 | 88.59% | 88.84% | 81.21% | 97.69% | 0.977 | 5.64 M | 30.6 KB | 45 KB | 16 epoch, 4.8 นาที |
-| 64×64 | 90.44% | 89.33% | 84.28% | 95.37% | 0.964 | 10.03 M | 30.6 KB | 80 KB | 20 epoch, 9.9 นาที |
+| **32×32** | 94.19% | **94.07%** | **90.94%** | 97.92% | 0.989 | 2.51 M | 30.6 KB | 20 KB | 18 epochs, 2.4 min |
+| 48×48 | 88.59% | 88.84% | 81.21% | 97.69% | 0.977 | 5.64 M | 30.6 KB | 45 KB | 16 epochs, 4.8 min |
+| 64×64 | 90.44% | 89.33% | 84.28% | 95.37% | 0.964 | 10.03 M | 30.6 KB | 80 KB | 20 epochs, 9.9 min |
 
-\* in+out ของ op ที่ใหญ่สุด = ขั้นต่ำของ tensor arena · ค่าจริงให้อ่านจาก `golden_test.ino` · `model_data.h` เป็นข้อความ 189 KB แต่ใช้ flash จริงแค่ ~31 KB
+\* in+out of the largest op = the minimum tensor arena · read the real value from `golden_test.ino` · `model_data.h` is 189 KB as text but uses only ~31 KB of flash
 
-Confusion matrix INT8 32×32 บน test: ตาปิดทายถูก 9,963 / พลาดเป็นเปิด 993 · ตาเปิดทายถูก 9,165 / พลาดเป็นปิด 212
+INT8 32×32 confusion matrix on test: closed eyes 9,963 correct / 993 missed as open · open eyes 9,165 correct / 212 wrongly called closed
 
-**แยกกลุ่ม (INT8, accuracy / recall ตาปิด)**
+**By group (INT8, accuracy / closed-eye recall)**
 
-| กลุ่มใน test | ภาพ | 32×32 | 48×48 | 64×64 |
+| Group in test | Images | 32×32 | 48×48 | 64×64 |
 |---|---|---|---|---|
-| ไม่ใส่แว่น | 13,506 | 96.5% / 93.9% | 94.0% / 88.9% | 93.1% / 87.9% |
-| ใส่แว่น | 6,827 | 89.3% / 86.2% | 78.6% / 68.9% | 81.9% / 78.5% |
-| แสงสะท้อนมาก | 1,386 | 86.7% / 83.5% | 74.3% / 53.0% | 77.4% / 74.3% |
-| s0037 (ครึ่งหนึ่งของ test) | 10,257 | 90.7% / 85.0% | 83.6% / 72.9% | 83.6% / 74.8% |
+| No glasses | 13,506 | 96.5% / 93.9% | 94.0% / 88.9% | 93.1% / 87.9% |
+| Glasses | 6,827 | 89.3% / 86.2% | 78.6% / 68.9% | 81.9% / 78.5% |
+| Strong reflections | 1,386 | 86.7% / 83.5% | 74.3% / 53.0% | 77.4% / 74.3% |
+| s0037 (half of test) | 10,257 | 90.7% / 85.0% | 83.6% / 72.9% | 83.6% / 74.8% |
 | s0019 | 6,175 | 99.9% / 100% | 99.9% / 100% | 99.3% / 100% |
 
-ตารางเต็มอยู่ใน `output/test_by_group.csv`
+The full table is in `output/test_by_group.csv`
 
-**สรุปเพื่อเลือก:** 32×32 ดีที่สุดทุกด้านในรอบนี้ ทั้งแม่นกว่า ใช้ MAC น้อยกว่า 64×64 4 เท่า และ arena เล็กกว่า ขนาดนี้ยังใกล้กับตาจริงบน QVGA (~20–30 px) จึงแทบไม่ต้องขยายภาพ ส่วน 48/64 แย่กว่า เหตุผลที่น่าจะเป็นคือโครงข่ายเดียวกันมองเห็นได้กว้างแค่ส่วนเล็กของตาเมื่อภาพใหญ่ขึ้น (เป็นข้อสันนิษฐาน ยังไม่ได้ทดลองเพิ่มชั้นเพื่อพิสูจน์)
+**Conclusion for choosing a size:** 32×32 is the best on every measure in this run. It is more accurate, uses 4 times fewer MACs than 64×64, and needs a smaller arena. It is also close to the real eye size on QVGA (~20–30 px), so the image hardly needs enlarging. 48/64 do worse, probably because the same network sees only a small part of the eye as the image gets larger (this is a hypothesis; we have not tested it by adding layers)
 
-ข้อควรระวัง
-- train รอบเดียว seed เดียว ยังไม่ได้วัดว่าผลแกว่งแค่ไหนเมื่อเปลี่ยน seed
-- recall ตาปิด (90.9%) ต่ำกว่า precision (97.9%) ถ้าอยากจับตาปิดได้มากขึ้นให้ลด threshold ลงจาก 0.5 โดยเลือกจาก val หรือจากภาพของเราเอง
-- ยังไม่มีผลบนภาพจาก OV5640 ซึ่ง MRL เป็นภาพ IR · ใส่แว่นและแสงสะท้อนเป็นจุดอ่อนชัดเจน → ต้อง fine-tune ด้วยภาพจริง
-- INT8 ทำให้ accuracy ลดลงแค่ 0.1 จุด (32×32) · op ที่ใช้มีแค่ `CONV_2D, MAX_POOL_2D, MEAN, FULLY_CONNECTED, LOGISTIC` (resolver 5 ตัว)
-- ยังไม่ได้วัดเวลา inference บนบอร์ด
+Cautions
+- One training run with one seed. We have not measured how much the results vary between seeds
+- Closed-eye recall (90.9%) is lower than precision (97.9%). To catch more closed eyes, lower the threshold from 0.5, choosing it from val or from our own images
+- No results on OV5640 images yet, while MRL images are IR · glasses and reflections are clear weak points → fine-tuning with real images is needed
+- INT8 lowers accuracy by only 0.1 points (32×32) · the only ops used are `CONV_2D, MAX_POOL_2D, MEAN, FULLY_CONNECTED, LOGISTIC` (a resolver with 5 ops)
+- Inference time on the board has not been measured yet
 
-### ทดลองปรับปรุง 32×32 (17 ต.ค. — เสร็จแล้ว)
+### Experiments to improve 32×32 (17 Oct — finished)
 
-รัน 12 แบบ (seed 42) แล้วเลือก 4 แบบมารัน seed ละ 3 รอบ + ทดลองต่ออีก 3 แบบ ผลดิบอยู่ใน `output/experiments/` (`exp_results.jsonl`, `seed_summary.csv`, `RESUME.md`)
+We ran 12 variants (seed 42), picked 4 to run with 3 seeds each, and then tried 3 more. Raw results are in `output/experiments/` (`exp_results.jsonl`, `seed_summary.csv`, `RESUME.md`)
 
-**INT8 บน test (7 คน 20,333 ภาพ) threshold 0.5 · ค่าเฉลี่ย ± sd ข้าม seed**
+**INT8 on test (7 people, 20,333 images), threshold 0.5 · mean ± sd across seeds**
 
-| config | สิ่งที่เปลี่ยนจาก base | รอบ | accuracy | recall ตาปิด | AUC | params | MACs | INT8 |
+| config | Change from base | Runs | accuracy | closed-eye recall | AUC | params | MACs | INT8 |
 |---|---|---|---|---|---|---|---|---|
 | base | — | 3 | 93.60 ± 0.71% | 91.27 ± 0.93% | 0.984 | 23.7 k | 2.51 M | 30.5 KB |
 | base_p8 | EarlyStopping patience 8 | 2 | 93.65 ± 0.20% | 90.71 ± 0.27% | 0.986 | 23.7 k | 2.51 M | 30.5 KB |
-| deep2_half | 2 conv ต่อชั้น, filter 8/16/32 | 3 | 95.21 ± 0.64% | 92.16 ± 1.19% | 0.994 | 18.4 k | 2.43 M | 27.5 KB |
+| deep2_half | 2 convs per stage, 8/16/32 filters | 3 | 95.21 ± 0.64% | 92.16 ± 1.19% | 0.994 | 18.4 k | 2.43 M | 27.5 KB |
 | **deep2_half_p8** | deep2_half + patience 8 | 2 | **96.24 ± 0.07%** | **94.32 ± 0.37%** | **0.995** | 18.4 k | **2.43 M** | **27.5 KB** |
-| deep2 | 2 conv ต่อชั้น, filter 16/32/64 | 3 | 96.41 ± 0.15% | 94.23 ± 0.33% | 0.995 | 72.5 k | 9.58 M | 83.0 KB |
+| deep2 | 2 convs per stage, 16/32/64 filters | 3 | 96.41 ± 0.15% | 94.23 ± 0.33% | 0.995 | 72.5 k | 9.58 M | 83.0 KB |
 | deep2_p8 | deep2 + patience 8 | 2 | 96.14 ± 0.56% | 93.71 ± 1.23% | 0.994 | 72.5 k | 9.58 M | 83.0 KB |
-| mon_auc | EarlyStopping ดู val AUC | 3 | 94.38 ± 1.23% | 93.49 ± 4.58% | 0.989 | 23.7 k | 2.51 M | 30.5 KB |
+| mon_auc | EarlyStopping on val AUC | 3 | 94.38 ± 1.23% | 93.49 ± 4.58% | 0.989 | 23.7 k | 2.51 M | 30.5 KB |
 | ls01 | label smoothing 0.1 | 3 | 93.25 ± 1.93% | 90.63 ± 5.03% | 0.985 | 23.7 k | 2.51 M | 30.5 KB |
 
-แบบอื่น (seed เดียว ไม่ได้รันซ้ำ):
-- augmentation เบา / แรง / ไม่จำลองภาพเล็ก
-- กว้าง 32/64/128
-- LR แบบ cosine
+Other variants (one seed, not repeated):
+- light / strong augmentation / no simulation of small images
+- wider, 32/64/128
+- cosine LR
 - depthwise separable
-- 4 ชั้นที่ 48 / 64 px — 64 px ได้ 96.3% แต่ใช้ 14.8 M MACs
+- 4 stages at 48 / 64 px — 64 px reached 96.3% but uses 14.8 M MACs
 
-**แนะนำสำหรับบอร์ด: `deep2_half_p8`** (`output/size_32_deep2half/`)
-- **แม่นกว่า base ชัดเจน:** +2.6 จุด accuracy, +3 จุด recall ตาปิด, AUC 0.984 → 0.995 · ห่างกันเกิน 3 เท่าของ sd
-- **ต้นทุนไม่เพิ่ม:** MAC น้อยกว่า base เล็กน้อย (2.43 M vs 2.51 M) · ไฟล์เล็กกว่า · op ชุดเดิม 5 ตัว · ถ้า MAC ใกล้กันเวลาบนบอร์ดน่าจะใกล้ ~21 ms ต่อตาเดิม (ยังไม่ได้วัด)
-- **ส่วนที่ได้มาเพิ่มมาจากไหน:** โครงข่าย 2 conv ต่อชั้นเป็นตัวหลัก (patience 8 ไม่ช่วย base เลย)
-- **deep2 เต็มไม่คุ้ม:** แม่นเท่ากันแต่ใช้ MAC เกือบ 4 เท่า
+**Recommended for the board: `deep2_half_p8`** (`output/size_32_deep2half/`)
+- **Clearly more accurate than base:** +2.6 points accuracy, +3 points closed-eye recall, AUC 0.984 → 0.995 · the gap is more than 3 times the sd
+- **No added cost:** slightly fewer MACs than base (2.43 M vs 2.51 M) · smaller file · the same 5 ops · with similar MACs, the time on the board should stay near the current ~21 ms per eye (not measured yet)
+- **Where the gain comes from:** mainly the network with 2 convs per stage (patience 8 did not help base at all)
+- **The full deep2 is not worth it:** the same accuracy for almost 4 times the MACs
 
-**ไฟล์ที่ export:**
-- `output/size_32_deep2half/` และ `output/size_32_deep2/` มี `model_data.h`, `golden_data.h`, `model_int8.tflite`
-- ทั้งสองชุด compile กับ `golden_test.ino` ผ่าน
-- `output/size_32/` (base) ยังเป็นตัวเดิม ไม่เขียนทับ
-- ตัวที่ export ของ deep2_half_p8 คือ seed 2 (เลือกด้วย val AUC 0.9931): test 96.19%, recall ตาปิด 94.06%, AUC 0.9955
-- สคริปต์: `output/experiments/make_headers.py`
+**Exported files:**
+- `output/size_32_deep2half/` and `output/size_32_deep2/` contain `model_data.h`, `golden_data.h` and `model_int8.tflite`
+- Both sets compile with `golden_test.ino`
+- `output/size_32/` (base) is unchanged and was not overwritten
+- The exported deep2_half_p8 is seed 2 (chosen by val AUC 0.9931): test 96.19%, closed-eye recall 94.06%, AUC 0.9955
+- Script: `output/experiments/make_headers.py`
 
-**ข้อควรระวัง:**
-- **ผลแกว่งระหว่างรอบ:** train บน CPU ไม่ deterministic · base รอบ notebook ได้ 94.1% แต่ 3 seed ใหม่เฉลี่ย 93.6% · ตาราง "เทียบขนาดภาพเข้า" ข้างบนเป็นผลรอบเดียว
-- **EarlyStopping อาจหยุดเร็วเกิน:** deep2 รอบหนึ่งหยุดที่ epoch 6 ได้แค่ 94.1% ทั้งที่ val AUC 0.993 เท่ารอบดี → val AUC ใช้คัดรอบแย่ไม่ได้ ต้องดูจำนวน epoch ด้วย
-- **val ไม่สอดคล้องกับ test** (ดู `output/threshold_note.md` ด้วย)
-- **golden test:** deep2_half ปัดเศษ ref กับ optimized ต่างได้ถึง 15 LSB จึงขยายเกณฑ์ใน `golden_test.ino` เป็น ±20
-- **notebook ยังไม่ได้อัปเดต:** `train.ipynb` ยังสร้างแค่ base 16/32/64 ถ้าจะ train ตัวที่แนะนำจาก notebook ต้องเพิ่ม `convs=2`, filter 8/16/32, patience 8
+**Cautions:**
+- **Results vary between runs:** training on the CPU is not deterministic · the base run in the notebook got 94.1%, but 3 new seeds averaged 93.6% · the "Comparing input sizes" table above comes from a single run
+- **EarlyStopping may stop too early:** one deep2 run stopped at epoch 6 with only 94.1%, although its val AUC of 0.993 matched the good runs → val AUC cannot be used to filter out bad runs; check the number of epochs too
+- **val does not agree with test** (see also `output/threshold_note.md`)
+- **golden test:** for deep2_half, rounding in ref and optimized can differ by up to 15 LSB, so the tolerance in `golden_test.ino` was widened to ±20
+- **The notebook is not updated yet:** `train.ipynb` still builds only base 16/32/64. To train the recommended model from the notebook, add `convs=2`, filters 8/16/32 and patience 8

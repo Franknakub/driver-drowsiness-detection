@@ -1,16 +1,16 @@
 # Firmware
 
-| สเก็ตช์ | หน้าที่ |
+| Sketch | Purpose |
 |---|---|
-| `DrowsinessDiag/` | ตรวจ Flash/PSRAM, ระบุรุ่นกล้อง, ทดสอบ IR-cut filter (ล็อก exposure แล้วนับพิกเซลสว่าง) |
-| `BenchTest/` | ทดสอบ LED, LDR, OLED, buzzer, IR (+ นับพิกเซลจากกล้อง) บนบอร์ด v1 แบบไม่เสียบโมดูล ต่อสายตาม [docs/hardware/bench-wiring-v1.md](../docs/hardware/bench-wiring-v1.md) |
-| `DrowsyFW/` | firmware ตัวจริง: หาหน้า (ESP-DL) + โมเดลตา + logic ความง่วง + Alert + บันทึก Trip ลง FFat + Sync ขึ้น Supabase + Device Dashboard + OTA · ยังไม่มี OLED · แผนอยู่ใน [docs/firmware-plan.html](../docs/firmware-plan.html) · ฝั่ง cloud ดู [cloud/README.md](../cloud/README.md) |
-| `archive/DrowsyFW-pio/` | DrowsyFW รุ่นแรก (PlatformIO, 8 ต.ค. จาก PR #1): กรอบตาคงที่ + MobileNetV2 96×96 ~3 fps · เก็บไว้อ้างอิง ไม่ได้พัฒนาต่อ ดู [README](archive/DrowsyFW-pio/README.md) |
+| `DrowsinessDiag/` | Checks Flash/PSRAM, identifies the camera model, and tests for an IR-cut filter (locks exposure, then counts bright pixels) |
+| `BenchTest/` | Tests the LEDs, LDR, OLED, buzzer and IR (+ counts camera pixels) on the v1 board without the module plugged in. Wire it as in [docs/hardware/bench-wiring-v1.md](../docs/hardware/bench-wiring-v1.md) |
+| `DrowsyFW/` | The real firmware: face detection (ESP-DL) + eye model + drowsiness logic + Alert + Trip saved to FFat + Sync to Supabase + Device Dashboard + OTA · no OLED yet · the plan is in [docs/firmware-plan.html](../docs/firmware-plan.html) · for the cloud side see [cloud/README.md](../cloud/README.md) |
+| `archive/DrowsyFW-pio/` | First version of DrowsyFW (PlatformIO, 8 Oct, from PR #1): fixed eye box + MobileNetV2 96×96, ~3 fps · kept for reference, no longer developed, see [README](archive/DrowsyFW-pio/README.md) |
 
 ## Toolchain
 
 - Arduino IDE 2.3.x + core `esp32 by Espressif Systems` **3.3.12**
-- บอร์ด: ESP32-S3-CAM N16R8 (GOOUUU)
+- Board: ESP32-S3-CAM N16R8 (GOOUUU)
 
 ```bash
 FQBN="esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB"
@@ -18,65 +18,65 @@ arduino-cli compile --fqbn "$FQBN" firmware/DrowsinessDiag
 arduino-cli upload -p COM6 --fqbn "$FQBN" firmware/DrowsinessDiag
 ```
 
-- **`PSRAM=opi` ต้องตั้ง** N16R8 เป็น Octal PSRAM ถ้าตั้งเป็น QSPI `psramFound()` จะคืน false
-- **`upload` ไม่ compile ให้** แก้โค้ดแล้วต้อง compile ก่อน ไม่งั้นจะแฟลชไบนารีเก่า (สังเกตจาก `No changed sectors found`)
-- Partition `app3M_fat9M_16MB` ใช้กับสเก็ตช์ทดสอบได้ แต่ **DrowsyFW ใช้ `PartitionScheme=custom`** กับ `partitions.csv` ในโฟลเดอร์สเก็ตช์ (app 6 MB × 2 + FFat ~3.9 MB) เพราะ face detect + WiFi ใหญ่ 3.18 MB แล้ว
+- **`PSRAM=opi` is required.** The N16R8 has Octal PSRAM. If it is set to QSPI, `psramFound()` returns false
+- **`upload` does not compile.** After changing code, compile first, or you will flash the old binary (the sign is `No changed sectors found`)
+- The `app3M_fat9M_16MB` partition works for the test sketches, but **DrowsyFW uses `PartitionScheme=custom`** with the `partitions.csv` in the sketch folder (app 6 MB × 2 + FFat ~3.9 MB), because face detection + WiFi already take 3.18 MB
 
-### โครงสร้างโค้ด DrowsyFW
+### DrowsyFW code structure
 
 ```
 DrowsyFW/
-  DrowsyFW.ino              setup() สร้าง task
-  partitions.csv            ตารางพาร์ทิชัน ต้องอยู่ระดับบนของสเก็ตช์
-  secrets.example.h         ต้นแบบ secrets.h
+  DrowsyFW.ino              setup() creates the tasks
+  partitions.csv            partition table, must sit at the top level of the sketch
+  secrets.example.h         template for secrets.h
   src/
-    core/                   ค่าตั้ง, ชนิดข้อมูล, สถานะกลาง, ประกาศ task
-    vision/                 กล้อง, หาหน้า, ตัดตา, โมเดลตา
-    logic/                  logic ความง่วง
+    core/                   settings, data types, shared state, task declarations
+    vision/                 camera, face detection, eye cropping, eye model
+    logic/                  drowsiness logic
     device/                 buzzer, LED, LDR, IR, OLED
-    trip/                   รูปแบบไฟล์ Trip และบันทึกลง FFat
+    trip/                   Trip file format and saving to FFat
     net/                    WiFi, Sync, Device Dashboard
 ```
 
-Arduino compile เฉพาะไฟล์ระดับบนและโฟลเดอร์ `src/` จึงต้องวางโค้ดไว้ใต้ `src/` · `#include` ข้ามโฟลเดอร์ใช้ path สัมพัทธ์
+Arduino compiles only the top-level files and the `src/` folder, so the code must sit under `src/` · `#include` across folders uses relative paths
 
 ### DrowsyFW
 
 ```bash
-cp firmware/DrowsyFW/secrets.example.h firmware/DrowsyFW/secrets.h   # แล้วใส่ WiFi/รหัสจริง · ห้าม commit
+cp firmware/DrowsyFW/secrets.example.h firmware/DrowsyFW/secrets.h   # then fill in the real WiFi/passwords · never commit
 FQBN="esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=custom"
 arduino-cli compile --fqbn "$FQBN" --export-binaries firmware/DrowsyFW
-arduino-cli upload -p COM6 --fqbn "$FQBN" firmware/DrowsyFW      # ครั้งแรกต้องผ่าน USB เพราะเปลี่ยน partition
+arduino-cli upload -p COM6 --fqbn "$FQBN" firmware/DrowsyFW      # the first time must be over USB because the partitions change
 ```
 
-- ครั้งต่อไปอัปเดตผ่านเว็บได้: ต่อ WiFi `Drowsy-XXXX` → เปิด `http://192.168.4.1/update` (ผู้ใช้ `admin` รหัส `OTA_PASSWORD`) → อัปโหลด `build/esp32.esp32.esp32s3/DrowsyFW.ino.bin`
-- `arduino-cli` แสดงขนาดสูงสุด 16 MB เมื่อใช้ `custom` แต่ช่องโปรแกรมจริงมี **6 MB** ต้องดูขนาดเองทุกครั้ง
-- ไลบรารีที่ต้องลง: `arduino-cli lib install "Async TCP" "ESP Async WebServer"` (ของ ESP32Async)
+- Later updates can be done from the web: join WiFi `Drowsy-XXXX` → open `http://192.168.4.1/update` (user `admin`, password `OTA_PASSWORD`) → upload `build/esp32.esp32.esp32s3/DrowsyFW.ino.bin`
+- `arduino-cli` shows a maximum size of 16 MB with `custom`, but the real program slot is **6 MB**, so check the size yourself every time
+- Libraries to install: `arduino-cli lib install "Async TCP" "ESP Async WebServer"` (from ESP32Async)
 
-## แฟลชผ่าน USB
+## Flashing over USB
 
-บอร์ดมี USB 2 ช่อง แต่ละช่องทำงานต่างกัน
+The board has 2 USB ports, and they behave differently
 
-| VID:PID | คืออะไร | แฟลชได้ไหม |
+| VID:PID | What it is | Can it flash? |
 |---|---|---|
-| `303A:1001` | USB-Serial-JTAG ใน ROM ของ S3 | ✅ (= อยู่ใน download mode) |
-| `303A:4001` | USB CDC ที่สเก็ตช์สร้าง | ❌ esptool รีเซ็ตไม่ได้ |
-| `1A86:55D3` | ชิป CH343 (UART) | ⚠️ auto-reset ไม่ทำงาน ต้องกดปุ่มเอง |
+| `303A:1001` | USB-Serial-JTAG in the S3 ROM | ✅ (= in download mode) |
+| `303A:4001` | USB CDC created by the sketch | ❌ esptool cannot reset it |
+| `1A86:55D3` | CH343 chip (UART) | ⚠️ auto-reset does not work, press the buttons yourself |
 
-ถ้าโมดูลเสียบอยู่บน PCB ให้เลื่อน **SW1 ไปที่ OFF** ก่อนเสียบสายคอม (ขา 5V ของโมดูลต่อตรงกับราง 5V ของบอร์ด) และ USB-C บน PCB (USB1) รับไฟอย่างเดียว แฟลชไม่ได้
+If the module is plugged into the PCB, slide **SW1 to OFF** before connecting the computer cable (the module's 5V pin connects directly to the board's 5V rail). The USB-C port on the PCB (USB1) is for power only and cannot flash
 
-ลำดับที่ใช้ได้: ถอดสาย → กด BOOT ค้าง → เสียบช่อง native USB → รอ 2 วิ → ปล่อย BOOT → เช็คว่าได้ `303A:1001` → compile + upload → กด RST 1 ครั้ง
+Sequence that works: unplug the cable → hold BOOT → plug into the native USB port → wait 2 s → release BOOT → check that `303A:1001` appears → compile + upload → press RST once
 
-| error | สาเหตุ |
+| Error | Cause |
 |---|---|
-| `Invalid head of packet (0x1B)` | ยังรันเฟิร์มแวร์เดิม ไม่ได้เข้า download mode |
-| `No serial data received` | เปิดพอร์ตได้แต่ชิปไม่ได้อยู่ใน download mode |
-| `Hard resetting via RTS pin` แล้วเงียบ | native USB ไม่มีสาย RTS ไปขา EN ต้องกด RST เอง |
-| `A device attached to the system is not functioning` | USB-Serial-JTAG ค้าง ถอดเสียบใหม่ |
+| `Invalid head of packet (0x1B)` | Still running the old firmware, not in download mode |
+| `No serial data received` | The port opens but the chip is not in download mode |
+| `Hard resetting via RTS pin`, then silence | Native USB has no RTS line to the EN pin, press RST yourself |
+| `A device attached to the system is not functioning` | USB-Serial-JTAG is stuck, unplug and plug in again |
 
-## กล้อง OV5640
+## OV5640 camera
 
-- ใช้ `FRAMESIZE_SVGA` ไม่ต้องใช้ความละเอียดสูง เพราะภาพจะถูกย่อเหลือ 96×96
-- ไม่ต้องโหลด AF firmware ปล่อยเป็น fixed-focus เพราะคนขับนั่งระยะคงที่
-- **ล็อก exposure/gain ก่อนวัดค่าความสว่างเสมอ** ถ้าปล่อย AGC/AEC ไว้ กล้องจะชดเชยแสง IR จนค่าไม่ขยับ
-- **อย่าใช้ค่า peak ของพิกเซลเดียว** hot pixel จุดเดียวดันค่าขึ้นเต็มได้ ให้นับจำนวนพิกเซลที่เกินเกณฑ์แทน
+- Use `FRAMESIZE_SVGA`. High resolution is not needed because the image is scaled down to 96×96
+- No need to load the AF firmware. Leave it fixed-focus, because the driver sits at a constant distance
+- **Always lock exposure/gain before measuring brightness.** With AGC/AEC on, the camera compensates for the IR light and the value does not move
+- **Do not use the peak value of a single pixel.** One hot pixel can push the value to maximum. Count the pixels above a threshold instead
