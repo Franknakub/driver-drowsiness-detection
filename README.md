@@ -1,57 +1,57 @@
 # Driver Drowsiness Detection
 
-ระบบตรวจจับความง่วงของคนขับด้วยกล้อง + TinyML บน ESP32-S3
-โปรเจกต์วิชา Embedded System 03603323 · กลุ่ม 17 · มหาวิทยาลัยเกษตรศาสตร์ วิทยาเขตศรีราชา · ส่งงาน 3–5 พ.ย. 2026
+Detects driver drowsiness with a camera and TinyML on an ESP32-S3
+Embedded System course project 03603323 · Group 17 · Kasetsart University, Sriracha Campus · Submitted 3–5 Nov 2026
 
 ```
-กล้อง OV5640 → ROI 4:3 รอบหน้า → ESP-DL หาหน้าและจุดตา → ตัดภาพตา 32×32
-   → CNN INT8 ตัดสินตาเปิด/ปิด → ตาปิด 2 / 3 วินาที และ PERCLOS
-   → buzzer + LED + OLED → บันทึก Trip ลง Flash → Sync Supabase → Cloud Dashboard
+OV5640 camera → 4:3 ROI around the face → ESP-DL finds the face and eye points → 32×32 eye crop
+   → INT8 CNN decides eye open/closed → eyes closed for 2 / 3 seconds, and PERCLOS
+   → buzzer + LED + OLED → Trip saved to Flash → Supabase Sync → Cloud Dashboard
 ```
 
-PCB ในโปรเจกต์นี้เป็น **carrier board** ไม่ได้ประมวลผลเอง โมดูล ESP32-S3-CAM (N16R8) เสียบลงบน header 2×20 ส่วนบอร์ดทำหน้าที่จ่ายไฟและเดินสายไปเซนเซอร์กับตัวเตือน กล้องเสียบที่ FPC ของโมดูลโดยตรง ไม่ผ่าน PCB
+The PCB in this project is a **carrier board** and does no processing itself. The ESP32-S3-CAM module (N16R8) plugs into a 2×20 header. The board supplies power and routes the wiring to the sensors and alert parts. The camera plugs straight into the module's FPC connector, not through the PCB.
 
-## สถานะ (5 พ.ย. 2026)
+## Status (5 Nov 2026)
 
-| ส่วน | สถานะ |
+| Part | Status |
 |---|---|
-| Schematic + PCB | **v2 = บอร์ดสุดท้าย** ผลิตและประกอบแล้ว DRC 0 error ไฟล์ผลิตอยู่ที่ `hardware/fabrication/2026-10-03_v2/` |
-| Firmware | `firmware/DrowsyFW` เวอร์ชัน 0.3.20-dash รันบนบอร์ดแล้ว |
-| ML | โมเดลตา `deep2_half_p8` INT8 27.5 KB accuracy 96.2% กับคนที่โมเดลไม่เคยเห็น (MRL Eye Dataset) |
+| Schematic + PCB | **v2 = final board**, manufactured and assembled, 0 DRC errors. Production files are in `hardware/fabrication/2026-10-03_v2/` |
+| Firmware | `firmware/DrowsyFW` version 0.3.20-dash runs on the board |
+| ML | Eye model `deep2_half_p8`, INT8, 27.5 KB, 96.2% accuracy on people the model has never seen (MRL Eye Dataset) |
 | Cloud | Supabase + [Cloud Dashboard](https://franknakub.github.io/driver-drowsiness-detection/dashboard/) |
-| กล่อง 3D | ปริ้น ASA แล้ว ไฟล์ส่งร้านอยู่ที่ `enclosure/print/` |
-| ทดสอบในรถ | รถจอดกลางวันและขับจริง 1 รอบ (4 พ.ย.) ผลอยู่ใน [ml/incar/README.md](ml/incar/README.md) |
-| ข้อจำกัดหลัก | ยังใช้ในที่มืดไม่ได้ เพราะ IR บนบอร์ดสว่างไม่พอ · หันหน้าออกนอกกล้องแล้วตรวจไม่ได้และเตือนผิดได้ |
+| 3D enclosure | Printed in ASA. The files sent to the print shop are in `enclosure/print/` |
+| In-car test | Parked in daylight, plus one real drive (4 Nov). Results are in [ml/incar/README.md](ml/incar/README.md) |
+| Main limitations | Does not work in the dark yet, because the on-board IR is not bright enough · Cannot detect the eyes when the driver turns away from the camera, and may raise a false alert |
 
-## โครงสร้าง repo
+## Repository structure
 
 ```
 firmware/
-  DrowsyFW/                 firmware ตัวจริง (Arduino sketch) · โค้ดอยู่ใน src/ แยกตามหน้าที่
-  BenchTest/ DrowsinessDiag/ สเก็ตช์ทดสอบฮาร์ดแวร์
-  tests/                    เทสต์ logic และ Trip บน PC
-  archive/                  โค้ดรุ่นเก่า
+  DrowsyFW/                 the real firmware (Arduino sketch) · code is in src/, split by function
+  BenchTest/ DrowsinessDiag/ hardware test sketches
+  tests/                    logic and Trip tests that run on a PC
+  archive/                  old code
 ml/
-  train.ipynb               เทรนโมเดลตาและแปลงเป็น INT8
-  incar/                    เครื่องมือและผลทดสอบในรถ
+  train.ipynb               trains the eye model and converts it to INT8
+  incar/                    in-car test tools and results
 cloud/
-  sql/                      ตาราง, RPC ingest, RLS ของ Supabase
-  test/                     เทสต์ SQL และพรีวิว Dashboard
+  sql/                      Supabase tables, ingest RPC and RLS
+  test/                     SQL tests and Dashboard preview
 hardware/
-  easyeda/                  ไฟล์โปรเจกต์ EasyEDA Pro v2 (.epro2) · archive/ = v1
-  fabrication/              Gerber + BOM + Pick and Place · archive/ = ชุดเก่า
+  easyeda/                  EasyEDA Pro v2 project files (.epro2) · archive/ = v1
+  fabrication/              Gerber + BOM + Pick and Place · archive/ = older sets
 enclosure/
-  cad/                      สคริปต์ build123d
-  print/                    ไฟล์ส่งร้านปริ้นตามวันที่
+  cad/                      build123d scripts
+  print/                    files sent to the print shop, by date
 docs/
   dashboard/                Cloud Dashboard (GitHub Pages)
-  status/STATUS.md          สถานะและงานที่เหลือ
-  hardware/                 ผังต่อสายทดสอบ
-  adr/                      บันทึกการตัดสินใจ
-  reviews/                  รีวิว schematic และ PCB
-  firmware-plan.html        แผน firmware, ML, เว็บ, กล่อง 3D
-  archive/                  เอกสารช่วงแรก เก็บไว้อ้างอิง
-GLOSSARY.md                 คำศัพท์ของโปรเจกต์
+  status/STATUS.md          status and remaining work
+  hardware/                 test wiring diagrams
+  adr/                      decision records
+  reviews/                  schematic and PCB reviews
+  firmware-plan.html        plan for firmware, ML, web and 3D enclosure
+  archive/                  early documents, kept for reference
+GLOSSARY.md                 project vocabulary
 ```
 
 ## GPIO
@@ -59,14 +59,14 @@ GLOSSARY.md                 คำศัพท์ของโปรเจกต�
 ```
 Camera DVP:  XCLK=15 PCLK=13 VSYNC=6 HREF=7 · D0-D7=11,9,8,10,12,18,17,16 · SCCB SDA=4 SCL=5
 OLED I2C:    SDA=42 SCL=1         LDR (ADC1): 3
-Buzzer: 14   IR LED array: 21     LED เขียว: 47   LED แดง: 40
+Buzzer: 14   IR LED array: 21     Green LED: 47   Red LED: 40
 ```
 
-ห้ามใช้ GPIO 26–37 (Flash + Octal PSRAM ในโมดูล) · GPIO 2 = LED บนโมดูล · GPIO 48 = WS2812 บนโมดูล
+Do not use GPIO 26–37 (Flash + Octal PSRAM inside the module) · GPIO 2 = LED on the module · GPIO 48 = WS2812 on the module
 
-## เริ่มต้น
+## Getting started
 
-- Firmware: ดู [firmware/README.md](firmware/README.md)
-- ฮาร์ดแวร์และไฟล์ผลิต: ดู [hardware/README.md](hardware/README.md)
-- แผนทั้งหมด: เปิด [docs/firmware-plan.html](docs/firmware-plan.html)
-- สถานะล่าสุด: ดู [docs/status/STATUS.md](docs/status/STATUS.md)
+- Firmware: see [firmware/README.md](firmware/README.md)
+- Hardware and production files: see [hardware/README.md](hardware/README.md)
+- Full plan: open [docs/firmware-plan.html](docs/firmware-plan.html)
+- Latest status: see [docs/status/STATUS.md](docs/status/STATUS.md)
