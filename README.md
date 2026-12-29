@@ -3,6 +3,8 @@
 Detects driver drowsiness with a camera and TinyML on an ESP32-S3
 Embedded System course project 03603323 · Group 17 · Kasetsart University, Sriracha Campus · Submitted 3–5 Nov 2026
 
+**Team:** Built as a pair by Franknakub and Krairawee Buntud (Rommie22194). We sometimes worked together on one computer, so some shared work appears under a single account.
+
 ```
 OV5640 camera → 4:3 ROI around the face → ESP-DL finds the face and eye points → 32×32 eye crop
    → INT8 CNN decides eye open/closed → eyes closed for 2 / 3 seconds, and PERCLOS
